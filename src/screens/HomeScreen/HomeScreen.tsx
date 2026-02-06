@@ -3,15 +3,10 @@ import {
   View,
   Text,
   FlatList,
-  TouchableOpacity,
   SafeAreaView,
   StatusBar,
-  Image,
-  TextInput,
-  ScrollView,
   Alert,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../App';
 import { useCart } from '../../contexts/CartContext';
@@ -19,8 +14,13 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { products, brands } from '../../data/products';
 import { Product } from '../../types';
 import ProductDetailModal from '../../components/ProductDetailModal';
-import FilterModal from '../../screens/HomeScreen/FilterModal';
-import styles from '../..screens/../HomeScreen/HomeScreenStyles';
+import FilterModal from './FilterModal';
+import HomeHeader from './components/HomeHeader';
+import SearchBar from './components/SearchBar';
+import ActiveFilters from './components/ActiveFilters';
+import ProductCard from './components/ProductCard';
+import EmptyResults from './components/EmptyResults';
+import styles from './HomeScreenStyles';
 
 type HomeScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
@@ -91,12 +91,10 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const handleAddToCartFromModal = async (product: Product, quantity: number) => {
-    // Use the batch add method
     return await addToCartWithQuantity(product, quantity);
   };
 
   const handleQuickAdd = (product: Product) => {
-    // Open product detail modal for quantity selection
     handleProductPress(product);
   };
 
@@ -117,73 +115,13 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     selectedBrands.length + 
     (priceRange.min > 0 || priceRange.max < 5000 ? 1 : 0);
 
-  const renderProduct = ({ item }: { item: Product }) => {
-    return (
-      <TouchableOpacity 
-        style={[styles.productCard, { 
-          backgroundColor: theme.cardBackground,
-          borderColor: theme.border,
-          shadowColor: theme.shadow,
-        }]}
-        activeOpacity={0.9}
-        onPress={() => handleProductPress(item)}
-      >
-        {item.image && (
-          <Image 
-            source={{ uri: item.image }} 
-            style={styles.productImage}
-            resizeMode="cover"
-          />
-        )}
-        <View style={styles.productDetails}>
-          <View style={styles.brandTag}>
-            <Text style={[styles.brandText, { color: theme.primary }]}>{item.brand}</Text>
-          </View>
-          <Text style={[styles.productName, { color: theme.text }]} numberOfLines={2}>
-            {item.name}
-          </Text>
-          <Text style={[styles.productCategory, { color: theme.secondaryText }]}>
-            {item.category}
-          </Text>
-          <View style={styles.priceRow}>
-            <Text style={[styles.productPrice, { color: theme.primary }]}>
-              ${item.price.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-            </Text>
-            <TouchableOpacity
-              style={[
-                styles.addButton, 
-                { backgroundColor: theme.primary }
-              ]}
-              onPress={(e) => {
-                e.stopPropagation();
-                handleQuickAdd(item);
-              }}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="add" size={16} color="#000" />
-            </TouchableOpacity>
-          </View>
-        </View>
-      </TouchableOpacity>
-    );
-  };
-
-  const EmptyResults = () => (
-    <View style={styles.emptyContainer}>
-      <Ionicons name="search-outline" size={80} color={theme.secondaryText} />
-      <Text style={[styles.emptyText, { color: theme.text }]}>
-        No guitars found
-      </Text>
-      <Text style={[styles.emptySubtext, { color: theme.secondaryText }]}>
-        Try adjusting your filters
-      </Text>
-      <TouchableOpacity
-        style={[styles.clearFiltersButton, { backgroundColor: theme.primary }]}
-        onPress={clearFilters}
-      >
-        <Text style={styles.clearFiltersButtonText}>Clear All Filters</Text>
-      </TouchableOpacity>
-    </View>
+  const renderProduct = ({ item }: { item: Product }) => (
+    <ProductCard
+      product={item}
+      theme={theme}
+      onPress={handleProductPress}
+      onQuickAdd={handleQuickAdd}
+    />
   );
 
   return (
@@ -191,117 +129,31 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
       
       {/* Header */}
-      <View style={[styles.header, { backgroundColor: theme.background }]}>
-        <View style={styles.headerLeft}>
-          <Text style={[styles.greeting, { color: theme.secondaryText }]}>
-            Welcome to
-          </Text>
-          <Text style={[styles.appName, { color: theme.text }]}>
-            Guitar Shop
-          </Text>
-        </View>
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            style={[styles.themeButton, { backgroundColor: theme.cardBackground }]}
-            onPress={toggleTheme}
-          >
-            <Ionicons 
-              name={isDarkMode ? 'sunny' : 'moon'} 
-              size={22} 
-              color={theme.text} 
-            />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.headerCartButton, { backgroundColor: theme.cardBackground }]}
-            onPress={() => navigation.navigate('Cart')}
-          >
-            <Ionicons name="cart" size={22} color={theme.text} />
-            {getCartItemsCount() > 0 && (
-              <View style={styles.cartBadge}>
-                <Text style={styles.cartBadgeText}>{getCartItemsCount()}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
+      <HomeHeader
+        theme={theme}
+        isDarkMode={isDarkMode}
+        toggleTheme={toggleTheme}
+        cartItemsCount={getCartItemsCount()}
+        onCartPress={() => navigation.navigate('Cart')}
+      />
 
       {/* Search and Filter */}
-      <View style={styles.searchContainer}>
-        <View style={[
-          styles.searchInputContainer,
-          { 
-            backgroundColor: theme.inputBackground,
-            borderColor: theme.border,
-          }
-        ]}>
-          <Ionicons 
-            name="search" 
-            size={20} 
-            color={theme.secondaryText} 
-            style={styles.searchIcon}
-          />
-          <TextInput
-            style={[styles.searchInput, { color: theme.text }]}
-            placeholder="Search guitars..."
-            placeholderTextColor={theme.secondaryText}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={20} color={theme.secondaryText} />
-            </TouchableOpacity>
-          )}
-        </View>
-        
-        <TouchableOpacity
-          style={[
-            styles.filterButton,
-            { backgroundColor: theme.primary }
-          ]}
-          onPress={() => setFilterModalVisible(true)}
-        >
-          <Ionicons name="options" size={22} color="#000" />
-          {activeFiltersCount > 0 && (
-            <View style={styles.filterBadge}>
-              <Text style={styles.filterBadgeText}>{activeFiltersCount}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
+      <SearchBar
+        theme={theme}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        onFilterPress={() => setFilterModalVisible(true)}
+        activeFiltersCount={activeFiltersCount}
+      />
 
       {/* Active Filters */}
-      {(selectedBrands.length > 0 || priceRange.min > 0 || priceRange.max < 5000) && (
-        <View style={styles.activeFiltersContainer}>
-          <ScrollView 
-            horizontal 
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.activeFiltersScroll}
-          >
-            {selectedBrands.map((brand) => (
-              <View
-                key={brand}
-                style={[styles.activeFilterChip, { backgroundColor: theme.primary }]}
-              >
-                <Text style={styles.activeFilterText}>{brand}</Text>
-                <TouchableOpacity onPress={() => toggleBrandFilter(brand)}>
-                  <Ionicons name="close" size={16} color="#000" />
-                </TouchableOpacity>
-              </View>
-            ))}
-            {(priceRange.min > 0 || priceRange.max < 5000) && (
-              <View style={[styles.activeFilterChip, { backgroundColor: theme.primary }]}>
-                <Text style={styles.activeFilterText}>
-                  ${priceRange.min} - ${priceRange.max}
-                </Text>
-                <TouchableOpacity onPress={() => setPriceRange({ min: 0, max: 5000 })}>
-                  <Ionicons name="close" size={16} color="#000" />
-                </TouchableOpacity>
-              </View>
-            )}
-          </ScrollView>
-        </View>
-      )}
+      <ActiveFilters
+        theme={theme}
+        selectedBrands={selectedBrands}
+        priceRange={priceRange}
+        onBrandRemove={toggleBrandFilter}
+        onPriceRangeRemove={() => setPriceRange({ min: 0, max: 5000 })}
+      />
 
       {/* Results Count */}
       <View style={styles.resultsContainer}>
@@ -312,7 +164,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
       {/* Product Grid */}
       {filteredProducts.length === 0 ? (
-        <EmptyResults />
+        <EmptyResults theme={theme} onClearFilters={clearFilters} />
       ) : (
         <FlatList
           data={filteredProducts}

@@ -1,25 +1,25 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
-  Text,
   FlatList,
-  TouchableOpacity,
   SafeAreaView,
   StatusBar,
-  Image,
   Animated,
   Alert,
-  PanResponder,
+  Text,
+  StyleSheet,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../App';
 import { useCart } from '../../contexts/CartContext';
 import { useTheme } from '../../contexts/ThemeContext';
-import { CartItem } from '../../types';
-import ConfirmDeleteModal from '../../screens/CartScreen/ConfirmDeleteModal';
-import ClearAllConfirmModal from '../../screens/CartScreen/ClearAllConfirmModal';
-import { styles, DELETE_BUTTON_WIDTH } from '../../screens/CartScreen/CartScreenStyles';
+import { CartItem as CartItemType } from '../../types';
+import ConfirmDeleteModal from './ConfirmDeleteModal';
+import ClearAllConfirmModal from './ClearAllConfirmModal';
+import CartHeader from './components/CartHeader';
+import CartItem from './components/CartItem';
+import CartFooter from './components/CartFooter';
+import EmptyCart from './components/EmptyCart';
 
 type CartScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Cart'>;
 
@@ -28,6 +28,7 @@ interface Props {
 }
 
 const SWIPE_THRESHOLD = -100;
+const DELETE_BUTTON_WIDTH = 80;
 
 const CartScreen: React.FC<Props> = ({ navigation }) => {
   const { 
@@ -39,7 +40,7 @@ const CartScreen: React.FC<Props> = ({ navigation }) => {
     getCartTotal,
     error 
   } = useCart();
-  const { theme, isDarkMode } = useTheme();
+  const { theme, isDarkMode, toggleTheme } = useTheme();
   const [confirmDeleteItem, setConfirmDeleteItem] = useState<string | null>(null);
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
 
@@ -68,12 +69,10 @@ const CartScreen: React.FC<Props> = ({ navigation }) => {
     }
   }, [error]);
 
-  const handleDecreasePress = (item: CartItem) => {
+  const handleDecreasePress = (item: CartItemType) => {
     if (item.quantity === 1) {
-      // Show confirmation modal when quantity is 1
       setConfirmDeleteItem(item.id);
     } else {
-      // Animate the item
       const animation = getItemAnimation(item.id);
       Animated.sequence([
         Animated.timing(animation, {
@@ -92,8 +91,7 @@ const CartScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const handleIncreasePress = async (item: CartItem) => {
-    // Animate the item
+  const handleIncreasePress = async (item: CartItemType) => {
     const animation = getItemAnimation(item.id);
     Animated.sequence([
       Animated.timing(animation, {
@@ -133,264 +131,79 @@ const CartScreen: React.FC<Props> = ({ navigation }) => {
   const handleSwipeDelete = (itemId: string) => {
     const swipeAnim = getSwipeAnimation(itemId);
     
-    // Animate swipe back and fade out
-    Animated.parallel([
-      Animated.timing(swipeAnim, {
-        toValue: -400,
-        duration: 300,
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
+    Animated.timing(swipeAnim, {
+      toValue: -400,
+      duration: 300,
+      useNativeDriver: true,
+    }).start(() => {
       removeFromCart(itemId);
+      delete itemAnimations.current[itemId];
+      delete swipeAnimations.current[itemId];
     });
   };
 
-  const renderCartItem = ({ item }: { item: CartItem }) => {
+  const renderCartItem = ({ item }: { item: CartItemType }) => {
     const animation = getItemAnimation(item.id);
     const swipeAnim = getSwipeAnimation(item.id);
 
-    const panResponder = PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gestureState) => {
-        return Math.abs(gestureState.dx) > 5;
-      },
-      onPanResponderMove: (_, gestureState) => {
-        if (gestureState.dx < 0) {
-          swipeAnim.setValue(Math.max(gestureState.dx, -DELETE_BUTTON_WIDTH));
-        }
-      },
-      onPanResponderRelease: (_, gestureState) => {
-        if (gestureState.dx < SWIPE_THRESHOLD) {
-          // Swipe threshold reached - show delete button
-          Animated.spring(swipeAnim, {
-            toValue: -DELETE_BUTTON_WIDTH,
-            tension: 50,
-            friction: 7,
-            useNativeDriver: true,
-          }).start();
-        } else {
-          // Snap back
-          Animated.spring(swipeAnim, {
-            toValue: 0,
-            tension: 50,
-            friction: 7,
-            useNativeDriver: true,
-          }).start();
-        }
-      },
-    });
-
     return (
-      <View style={styles.swipeContainer}>
-        {/* Delete Button Background */}
-        <View style={[styles.deleteButtonContainer, { backgroundColor: theme.danger }]}>
-          <TouchableOpacity
-            style={styles.deleteButton}
-            onPress={() => handleSwipeDelete(item.id)}
-          >
-            <Ionicons name="trash" size={24} color="#FFF" />
-            <Text style={styles.deleteButtonText}>Delete</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Swipeable Item */}
-        <Animated.View
-          {...panResponder.panHandlers}
-          style={[
-            styles.cartItemCard,
-            {
-              backgroundColor: theme.cardBackground,
-              borderColor: theme.border,
-              transform: [
-                { scale: animation },
-                { translateX: swipeAnim },
-              ],
-            },
-          ]}
-        >
-          {item.image && (
-            <Image 
-              source={{ uri: item.image }} 
-              style={styles.itemImage}
-              resizeMode="cover"
-            />
-          )}
-          <View style={styles.itemInfo}>
-            <Text style={[styles.itemBrand, { color: theme.primary }]}>
-              {item.brand}
-            </Text>
-            <Text style={[styles.itemName, { color: theme.text }]} numberOfLines={2}>
-              {item.name}
-            </Text>
-            <View style={styles.itemFooter}>
-              <Text style={[styles.itemPrice, { color: theme.primary }]}>
-                ${item.price.toFixed(2)}
-              </Text>
-            </View>
-            
-            {/* Horizontal Quantity Controls */}
-            <View style={[styles.quantityContainer, { 
-              backgroundColor: theme.inputBackground,
-              borderColor: theme.border,
-            }]}>
-              <TouchableOpacity
-                style={styles.quantityControl}
-                onPress={() => handleDecreasePress(item)}
-              >
-                <Ionicons name="remove" size={20} color={theme.text} />
-              </TouchableOpacity>
-              
-              <View style={styles.quantityDisplay}>
-                <Text style={[styles.quantity, { color: theme.text }]}>
-                  {item.quantity}
-                </Text>
-              </View>
-              
-              <TouchableOpacity
-                style={styles.quantityControl}
-                onPress={() => handleIncreasePress(item)}
-              >
-                <Ionicons name="add" size={20} color={theme.text} />
-              </TouchableOpacity>
-            </View>
-          </View>
-          
-          <View style={styles.itemTotalContainer}>
-            <Text style={[styles.itemSubtotal, { color: theme.secondaryText }]}>
-              Total
-            </Text>
-            <Text style={[styles.itemTotal, { color: theme.primary }]}>
-              ${(item.price * item.quantity).toFixed(2)}
-            </Text>
-          </View>
-        </Animated.View>
-      </View>
+      <CartItem
+        item={item}
+        theme={theme}
+        animation={animation}
+        swipeAnimation={swipeAnim}
+        onDecrease={() => handleDecreasePress(item)}
+        onIncrease={() => handleIncreasePress(item)}
+        onDelete={() => handleSwipeDelete(item.id)}
+        deleteButtonWidth={DELETE_BUTTON_WIDTH}
+        swipeThreshold={SWIPE_THRESHOLD}
+      />
     );
   };
 
-  const EmptyCart = () => (
-    <View style={styles.emptyContainer}>
-      <Ionicons name="cart-outline" size={100} color={theme.secondaryText} />
-      <Text style={[styles.emptyText, { color: theme.text }]}>Your cart is empty</Text>
-      <Text style={[styles.emptySubtext, { color: theme.secondaryText }]}>
-        Start building your collection
-      </Text>
-      <TouchableOpacity
-        style={[styles.shopButton, { backgroundColor: theme.primary }]}
-        onPress={() => navigation.navigate('Home')}
-      >
-        <Ionicons name="musical-notes" size={20} color="#000" />
-        <Text style={styles.shopText}>Browse Guitars</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+    <SafeAreaView style={[localStyles.container, { backgroundColor: theme.background }]}>
       <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
       
-      <View style={[styles.header, { 
-        backgroundColor: theme.secondaryBackground,
-        borderBottomColor: theme.border,
-      }]}>
-        <TouchableOpacity 
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.text} />
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={[styles.title, { color: theme.text }]}>Your Cart</Text>
-          <Text style={[styles.subtitle, { color: theme.secondaryText }]}>
-            {cartItems.length} item{cartItems.length !== 1 ? 's' : ''}
-          </Text>
-        </View>
-        {cartItems.length > 0 ? (
-          <TouchableOpacity 
-            onPress={() => setShowClearAllConfirm(true)}
-            style={styles.clearAllButton}
-          >
-            <Ionicons name="trash-outline" size={24} color={theme.danger} />
-          </TouchableOpacity>
-        ) : (
-          <View style={styles.clearAllButton} />
-        )}
-      </View>
+      <CartHeader
+        theme={theme}
+        isDarkMode={isDarkMode}
+        toggleTheme={toggleTheme}
+        itemsCount={cartItems.length}
+        onBackPress={() => navigation.goBack()}
+        onClearAllPress={() => setShowClearAllConfirm(true)}
+      />
 
       {cartItems.length > 0 && (
-        <View style={styles.swipeHintContainer}>
-          <Ionicons name="arrow-back" size={14} color={theme.secondaryText} />
-          <Text style={[styles.swipeHint, { color: theme.secondaryText }]}>
-            Swipe left to delete
+        <View style={localStyles.swipeHintContainer}>
+          <Text style={[localStyles.swipeHint, { color: theme.secondaryText }]}>
+            ← Swipe left to delete
           </Text>
         </View>
       )}
 
       {cartItems.length === 0 ? (
-        <EmptyCart />
+        <EmptyCart
+          theme={theme}
+          onBrowsePress={() => navigation.navigate('Home')}
+        />
       ) : (
         <>
           <FlatList
             data={cartItems}
             renderItem={renderCartItem}
             keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={localStyles.listContent}
             showsVerticalScrollIndicator={false}
           />
 
-          <View style={[styles.footer, { 
-            backgroundColor: theme.secondaryBackground,
-            borderTopColor: theme.border,
-          }]}>
-            <View style={styles.summaryRow}>
-              <View style={styles.summaryLabelContainer}>
-                <Ionicons name="pricetag-outline" size={18} color={theme.secondaryText} />
-                <Text style={[styles.summaryLabel, { color: theme.secondaryText }]}>
-                  Subtotal
-                </Text>
-              </View>
-              <Text style={[styles.summaryValue, { color: theme.text }]}>
-                ${getCartTotal().toFixed(2)}
-              </Text>
-            </View>
-
-            <View style={styles.summaryRow}>
-              <View style={styles.summaryLabelContainer}>
-                <Ionicons name="car-outline" size={18} color={theme.secondaryText} />
-                <Text style={[styles.summaryLabel, { color: theme.secondaryText }]}>
-                  Shipping
-                </Text>
-              </View>
-              <Text style={[styles.summaryValue, { color: theme.success }]}>
-                FREE
-              </Text>
-            </View>
-
-            <View style={[styles.totalContainer, { borderTopColor: theme.border }]}>
-              <Text style={[styles.totalLabel, { color: theme.text }]}>Total</Text>
-              <Text style={[styles.totalAmount, { color: theme.primary }]}>
-                ${getCartTotal().toFixed(2)}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={[styles.checkoutButton, { backgroundColor: theme.primary }]}
-              onPress={() => navigation.navigate('Checkout')}
-            >
-              <Ionicons name="card" size={20} color="#000" />
-              <Text style={styles.checkoutText}>Proceed to Checkout</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.continueButton}
-              onPress={() => navigation.navigate('Home')}
-            >
-              <Ionicons name="arrow-back" size={16} color={theme.primary} />
-              <Text style={[styles.continueText, { color: theme.primary }]}>
-                Continue Shopping
-              </Text>
-            </TouchableOpacity>
-          </View>
+          <CartFooter
+            theme={theme}
+            subtotal={getCartTotal()}
+            total={getCartTotal()}
+            onCheckout={() => navigation.navigate('Checkout')}
+            onContinueShopping={() => navigation.navigate('Home')}
+          />
         </>
       )}
 
@@ -412,5 +225,26 @@ const CartScreen: React.FC<Props> = ({ navigation }) => {
     </SafeAreaView>
   );
 };
+
+const localStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  swipeHintContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    gap: 6,
+  },
+  swipeHint: {
+    fontSize: 12,
+    fontStyle: 'italic',
+  },
+  listContent: {
+    padding: 16,
+    paddingBottom: 20,
+  },
+});
 
 export default CartScreen;

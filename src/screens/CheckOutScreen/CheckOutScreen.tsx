@@ -1,26 +1,26 @@
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
   SafeAreaView,
   StatusBar,
-  Image,
   ScrollView,
-  ActivityIndicator,
   Alert,
 } from 'react-native';
-import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../App';
 import { useCart } from '../../contexts/CartContext';
 import { useTheme } from '../../contexts/ThemeContext';
-import { CartItem } from '../../types';
-import SuccessOrderModal from '../../screens/CheckOutScreen/SuccessOrderModal';
-import AddressListModal from '../../screens/CheckOutScreen/AddressListModal';
-import AddressFormModal from '../../screens/CheckOutScreen/AddressFormModal';
-import styles from '../..screens/../CheckOutScreen/CheckOutScreenStyles';
+import SuccessOrderModal from './SuccessOrderModal';
+import AddressListModal from './AddressListModal';
+import AddressFormModal from './AddressFormModal';
+import CheckoutHeader from './components/CheckOutHeader';
+import DeliveryAddressSection from './components/DeliveryAddressSection';
+import PaymentMethodSection from './components/PaymentMethodSection';
+import OrderItemsList from './components/OrderItemList';
+import OrderSummarySection from './components/OrderSummarySection';
+import InfoSection from './components/InfoSection';
+import FeaturesSection from './components/FeaturesSection';
+import CheckoutFooter from './components/CheckOutFooter';
+import styles from './CheckOutScreenStyles';
 
 type CheckoutScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Checkout'>;
 
@@ -47,14 +47,14 @@ interface PaymentMethod {
 
 const CheckoutScreen: React.FC<Props> = ({ navigation }) => {
   const { cartItems, getCartTotal, clearCart } = useCart();
-  const { theme, isDarkMode } = useTheme();
+  const { theme, isDarkMode, toggleTheme } = useTheme();
   const [isProcessing, setIsProcessing] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [showAddressFormModal, setShowAddressFormModal] = useState(false);
   const [showAddressListModal, setShowAddressListModal] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   
-  // Saved addresses state (in real app, load from AsyncStorage)
+  // Saved addresses state
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([
     {
       id: '1',
@@ -105,8 +105,8 @@ const CheckoutScreen: React.FC<Props> = ({ navigation }) => {
   ];
 
   const subtotal = getCartTotal();
-  const shipping = 0; // Free shipping
-  const tax = 0; // No tax
+  const shipping = 0;
+  const tax = 0;
   const total = subtotal + shipping + tax;
 
   const isFormComplete = () => {
@@ -138,7 +138,7 @@ const CheckoutScreen: React.FC<Props> = ({ navigation }) => {
         state: '',
         zipCode: '',
         phone: '',
-        isDefault: savedAddresses.length === 0, // Auto-set as default if no addresses
+        isDefault: savedAddresses.length === 0,
       });
     }
     setShowAddressListModal(false);
@@ -149,24 +149,20 @@ const CheckoutScreen: React.FC<Props> = ({ navigation }) => {
     if (!isFormComplete()) return;
 
     if (editingAddressId) {
-      // Update existing address
       setSavedAddresses(prev => prev.map(addr => {
         if (addr.id === editingAddressId) {
           return { ...addressForm, id: editingAddressId };
         }
-        // If setting new default, unset others
         if (addressForm.isDefault && addr.isDefault) {
           return { ...addr, isDefault: false };
         }
         return addr;
       }));
       
-      // Update selected address if editing the current one
       if (selectedAddress?.id === editingAddressId) {
         setSelectedAddress({ ...addressForm, id: editingAddressId });
       }
     } else {
-      // Add new address
       const newAddress: Address = {
         ...addressForm,
         id: Date.now().toString(),
@@ -179,7 +175,6 @@ const CheckoutScreen: React.FC<Props> = ({ navigation }) => {
         return [...updated, newAddress];
       });
       
-      // Auto-select if first address or set as default
       if (savedAddresses.length === 0 || addressForm.isDefault) {
         setSelectedAddress(newAddress);
       }
@@ -235,318 +230,59 @@ const CheckoutScreen: React.FC<Props> = ({ navigation }) => {
     }, 2000);
   };
 
-  const renderCheckoutItem = ({ item, index }: { item: CartItem; index: number }) => (
-    <View style={[styles.checkoutItemCard, { 
-      backgroundColor: theme.cardBackground,
-      borderColor: theme.border,
-    }]}>
-      <View style={[styles.itemNumber, { backgroundColor: theme.primary }]}>
-        <Text style={styles.itemNumberText}>{index + 1}</Text>
-      </View>
-      {item.image && (
-        <Image 
-          source={{ uri: item.image }} 
-          style={styles.itemImage}
-          resizeMode="cover"
-        />
-      )}
-      <View style={styles.itemDetails}>
-        <Text style={[styles.itemBrand, { color: theme.primary }]}>{item.brand}</Text>
-        <Text style={[styles.itemName, { color: theme.text }]} numberOfLines={2}>
-          {item.name}
-        </Text>
-        <View style={styles.itemMeta}>
-          <View style={styles.metaRow}>
-            <Ionicons name="pricetag" size={14} color={theme.secondaryText} />
-            <Text style={[styles.itemQuantity, { color: theme.secondaryText }]}>
-              Qty: {item.quantity}
-            </Text>
-          </View>
-          <Text style={[styles.itemUnitPrice, { color: theme.secondaryText }]}>
-            ${item.price.toFixed(2)} each
-          </Text>
-        </View>
-      </View>
-      <View style={styles.priceDetails}>
-        <Text style={[styles.itemTotal, { color: theme.primary }]}>
-          ${(item.price * item.quantity).toFixed(2)}
-        </Text>
-      </View>
-    </View>
-  );
-
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
       
-      <View style={[styles.header, { 
-        backgroundColor: theme.secondaryBackground,
-        borderBottomColor: theme.border,
-      }]}>
-        <TouchableOpacity 
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.text} />
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: theme.text }]}>Checkout</Text>
-        <View style={{ width: 24 }} />
-      </View>
+      <CheckoutHeader
+        theme={theme}
+        isDarkMode={isDarkMode}
+        toggleTheme={toggleTheme}
+        onBackPress={() => navigation.goBack()}
+      />
 
       <ScrollView 
-        style={{ flex: 1 }}
-        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
       >
-        {/* Delivery Address Section */}
-        <View style={[styles.section, { backgroundColor: theme.secondaryBackground }]}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="location" size={20} color={theme.primary} />
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Delivery Address
-            </Text>
-          </View>
-          
-          {selectedAddress ? (
-            <View style={[styles.addressCard, { 
-              backgroundColor: theme.cardBackground,
-              borderColor: theme.border,
-            }]}>
-              <Text style={[styles.addressName, { color: theme.text }]}>
-                {selectedAddress.fullName}
-              </Text>
-              <Text style={[styles.addressText, { color: theme.secondaryText }]}>
-                {selectedAddress.street}
-              </Text>
-              <Text style={[styles.addressText, { color: theme.secondaryText }]}>
-                {selectedAddress.city}, {selectedAddress.state} {selectedAddress.zipCode}
-              </Text>
-              <Text style={[styles.addressText, { color: theme.secondaryText }]}>
-                {selectedAddress.phone}
-              </Text>
-              <TouchableOpacity 
-                style={styles.changeButton}
-                onPress={() => setShowAddressListModal(true)}
-              >
-                <Ionicons name="create-outline" size={16} color={theme.primary} />
-                <Text style={[styles.changeButtonText, { color: theme.primary }]}>
-                  Change Address
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <TouchableOpacity
-              style={[styles.addressCard, { 
-                backgroundColor: theme.cardBackground,
-                borderColor: theme.primary,
-                borderStyle: 'dashed',
-              }]}
-              onPress={() => setShowAddressListModal(true)}
-            >
-              <Ionicons name="add-circle" size={24} color={theme.primary} />
-              <Text style={[styles.changeButtonText, { color: theme.primary }]}>
-                Add Delivery Address
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
+        <DeliveryAddressSection
+          theme={theme}
+          selectedAddress={selectedAddress}
+          onChangeAddress={() => setShowAddressListModal(true)}
+        />
 
-        {/* Payment Method Section */}
-        <View style={[styles.section, { backgroundColor: theme.secondaryBackground }]}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="card" size={20} color={theme.primary} />
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Payment Method
-            </Text>
-          </View>
-          
-          <View style={styles.paymentOptions}>
-            {paymentMethods.map((method) => (
-              <TouchableOpacity
-                key={method.type}
-                style={[
-                  styles.paymentOption,
-                  {
-                    backgroundColor: selectedPayment === method.type 
-                      ? `${theme.primary}10` 
-                      : theme.cardBackground,
-                    borderColor: selectedPayment === method.type 
-                      ? theme.primary 
-                      : theme.border,
-                  },
-                ]}
-                onPress={() => setSelectedPayment(method.type)}
-              >
-                <View style={styles.paymentOptionLeft}>
-                  <Ionicons 
-                    name={method.icon as any} 
-                    size={24} 
-                    color={selectedPayment === method.type ? theme.primary : theme.text} 
-                  />
-                  <Text style={[
-                    styles.paymentLabel, 
-                    { color: selectedPayment === method.type ? theme.primary : theme.text }
-                  ]}>
-                    {method.label}
-                  </Text>
-                </View>
-                {selectedPayment === method.type && (
-                  <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
-                )}
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
+        <PaymentMethodSection
+          theme={theme}
+          paymentMethods={paymentMethods}
+          selectedPayment={selectedPayment}
+          onSelectPayment={setSelectedPayment}
+        />
 
-        {/* Order Items */}
-        <View style={styles.itemsSection}>
-          <View style={styles.itemsSectionHeader}>
-            <View style={styles.sectionHeader}>
-              <Ionicons name="list" size={20} color={theme.primary} />
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                Order Items
-              </Text>
-            </View>
-            <Text style={[styles.itemsCount, { color: theme.secondaryText }]}>
-              {cartItems.length} item{cartItems.length !== 1 ? 's' : ''}
-            </Text>
-          </View>
-          
-          <FlatList
-            data={cartItems}
-            renderItem={renderCheckoutItem}
-            keyExtractor={(item) => item.id}
-            scrollEnabled={false}
-          />
-        </View>
+        <OrderItemsList
+          theme={theme}
+          cartItems={cartItems}
+        />
 
-        {/* Order Summary */}
-        <View style={[styles.summarySection, { 
-          backgroundColor: theme.cardBackground,
-          borderColor: theme.border,
-        }]}>
-          <View style={styles.summaryRow}>
-            <Text style={[styles.summaryLabel, { color: theme.secondaryText }]}>
-              Subtotal
-            </Text>
-            <Text style={[styles.summaryValue, { color: theme.text }]}>
-              ${subtotal.toFixed(2)}
-            </Text>
-          </View>
-          
-          <View style={styles.summaryRow}>
-            <Text style={[styles.summaryLabel, { color: theme.secondaryText }]}>
-              Shipping
-            </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={[styles.summaryValue, { color: theme.success }]}>
-                FREE
-              </Text>
-              <View style={[styles.freeTag, { backgroundColor: theme.success }]}>
-                <Text style={styles.freeTagText}>SAVE ${shipping.toFixed(2)}</Text>
-              </View>
-            </View>
-          </View>
-          
-          <View style={styles.summaryRow}>
-            <Text style={[styles.summaryLabel, { color: theme.secondaryText }]}>
-              Tax
-            </Text>
-            <Text style={[styles.summaryValue, { color: theme.text }]}>
-              ${tax.toFixed(2)}
-            </Text>
-          </View>
+        <OrderSummarySection
+          theme={theme}
+          subtotal={subtotal}
+          shipping={shipping}
+          tax={tax}
+          total={total}
+        />
 
-          <View style={[styles.divider, { backgroundColor: theme.border }]} />
+        <InfoSection theme={theme} />
 
-          <View style={styles.totalRow}>
-            <Text style={[styles.totalLabel, { color: theme.text }]}>
-              Total
-            </Text>
-            <Text style={[styles.totalAmount, { color: theme.primary }]}>
-              ${total.toFixed(2)}
-            </Text>
-          </View>
-        </View>
-
-        {/* Info Section */}
-        <View style={[styles.infoSection, { 
-          backgroundColor: `${theme.primary}10`,
-          borderColor: theme.primary,
-        }]}>
-          <Ionicons name="information-circle" size={24} color={theme.primary} />
-          <View style={styles.infoTextContainer}>
-            <Text style={[styles.infoText, { color: theme.text }]}>
-              Your order will be processed within 1-2 business days. 
-              You'll receive a confirmation email shortly.
-            </Text>
-          </View>
-        </View>
-
-        {/* Features */}
-        <View style={styles.featuresSection}>
-          <View style={styles.featureItem}>
-            <Ionicons name="shield-checkmark" size={28} color={theme.primary} />
-            <Text style={[styles.featureText, { color: theme.secondaryText }]}>
-              Secure Payment
-            </Text>
-          </View>
-          <View style={styles.featureItem}>
-            <Ionicons name="refresh" size={28} color={theme.primary} />
-            <Text style={[styles.featureText, { color: theme.secondaryText }]}>
-              Easy Returns
-            </Text>
-          </View>
-          <View style={styles.featureItem}>
-            <Ionicons name="headset" size={28} color={theme.primary} />
-            <Text style={[styles.featureText, { color: theme.secondaryText }]}>
-              24/7 Support
-            </Text>
-          </View>
-        </View>
+        <FeaturesSection theme={theme} />
       </ScrollView>
 
-      {/* Footer */}
-      <View style={[styles.footer, { 
-        backgroundColor: theme.secondaryBackground,
-        borderTopColor: theme.border,
-      }]}>
-        <View style={styles.footerTotal}>
-          <Text style={[styles.footerTotalLabel, { color: theme.secondaryText }]}>
-            Total Amount
-          </Text>
-          <Text style={[styles.footerTotalAmount, { color: theme.primary }]}>
-            ${total.toFixed(2)}
-          </Text>
-        </View>
-        
-        <TouchableOpacity
-          style={[
-            styles.checkoutButton,
-            { 
-              backgroundColor: isProcessing ? theme.inputBackground : theme.primary,
-            },
-          ]}
-          onPress={handleCheckoutPress}
-          disabled={isProcessing || !selectedAddress}
-        >
-          {isProcessing ? (
-            <ActivityIndicator color="#000" />
-          ) : (
-            <>
-              <Ionicons name="checkmark-circle" size={20} color="#FFF" />
-              <Text style={styles.checkoutText}>Place Order</Text>
-            </>
-          )}
-        </TouchableOpacity>
-
-        <View style={styles.securePayment}>
-          <Ionicons name="lock-closed" size={14} color={theme.secondaryText} />
-          <Text style={[styles.secureText, { color: theme.secondaryText }]}>
-            Secure Payment Gateway
-          </Text>
-        </View>
-      </View>
+      <CheckoutFooter
+        theme={theme}
+        total={total}
+        isProcessing={isProcessing}
+        disabled={!selectedAddress}
+        onPlaceOrder={handleCheckoutPress}
+      />
 
       {/* Modals */}
       <SuccessOrderModal
